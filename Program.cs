@@ -21,28 +21,19 @@ internal static class Program
     {
         try
         {
-            var users = Directory.GetDirectories(root).Where(d => Directory.Exists(Path.Combine(d, "Backup"))).OrderBy(d => d, StringComparer.OrdinalIgnoreCase).ToArray();
-            var snapshots = new Dictionary<string, Bundle?>();
-            foreach (string user in users)
+            var users = AdventureStore.Collect(root, log: Log);
+            var stored = AdventureStore.ReadStored(log: Log);
+            foreach (var user in users)
             {
-                string path = Path.Combine(user, "Backup", SaveName);
-                if (!File.Exists(path)) { snapshots[user] = null; continue; }
-                try { snapshots[user] = Bundle.Parse(Pdb.Read(File.ReadAllBytes(path), "PokeRedSave-PkRd", "save")); }
-                catch (InvalidDataException) { snapshots[user] = null; }
-            }
-            var all = snapshots.Values.OfType<Bundle>().ToList();
-            foreach (string user in users)
-            {
-                Bundle? own = snapshots[user];
-                var selected = Delivery.Plan(all, own);
-                string install = Path.Combine(user, "Install"), path = Path.Combine(install, ReceiveName);
+                var selected = AdventureDelivery.Plan(stored, user);
+                string install = Path.Combine(user.Folder, "Install"), path = Path.Combine(install, ReceiveName);
                 if (selected.Count == 0)
                 {
                     if (File.Exists(path) && IsOurs(File.ReadAllBytes(path))) File.Delete(path);
                     continue;
                 }
-                byte[] result = Selection.Receive(selected); Pdb.Put32(result, 48, 0x50525359);
-                string received = Path.Combine(user, "Backup", ReceiveName);
+                byte[] result = Adventure.Receive(selected); Pdb.Put32(result, 48, 0x50525359);
+                string received = Path.Combine(user.Folder, "Backup", ReceiveName);
                 if (File.Exists(received))
                 {
                     try
@@ -72,10 +63,10 @@ internal static class Program
     {
         try
         {
-            if (args.Contains("--help")) { Console.WriteLine("PokeRedSync [--root folder] [--log file] [--once | --show-saves]\nPokeRedSync --make-backup fixtures-folder output.pdb\nWithout --once or --show-saves, runs in the notification area."); return 0; }
+            if (args.Contains("--help")) { Console.WriteLine("PokeRedSync [--root folder] [--data folder] [--log file] [--once | --show-saves]\nPokeRedSync --make-backup fixtures-folder output.pdb\nWithout --once or --show-saves, runs in the notification area."); return 0; }
             if (args.Length == 3 && args[0] == "--make-backup") { var records = Enumerable.Range(0, 5).Select(i => File.ReadAllBytes(Path.Combine(args[1], $"rec{i}.bin"))).ToArray(); File.WriteAllBytes(args[2], Pdb.Write("PokeRedSave-PkRd", "save", records, 8)); return 0; }
             string? root = null; bool once = false, showSaves = false;
-            for (int i = 0; i < args.Length; i++) { if (args[i] == "--once") once = true; else if (args[i] == "--show-saves") showSaves = true; else if (args[i] == "--root" && i + 1 < args.Length) root = args[++i]; else if (args[i] == "--log" && i + 1 < args.Length) log = args[++i]; else throw new ArgumentException("Invalid arguments; use --help."); }
+            for (int i = 0; i < args.Length; i++) { if (args[i] == "--once") once = true; else if (args[i] == "--show-saves") showSaves = true; else if (args[i] == "--root" && i + 1 < args.Length) root = args[++i]; else if (args[i] == "--data" && i + 1 < args.Length) AdventureStore.DataFolder = args[++i]; else if (args[i] == "--log" && i + 1 < args.Length) log = args[++i]; else throw new ArgumentException("Invalid arguments; use --help."); }
             root ??= DefaultRoot();
             if (showSaves) { ApplicationConfiguration.Initialize(); using var saveIcon = PalmIcon.Find(root); Application.Run(new SaveListForm(root, saveIcon ?? SystemIcons.Application)); return 0; }
             if (once) return Run(root) ? 0 : 1;

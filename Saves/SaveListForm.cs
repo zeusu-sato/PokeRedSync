@@ -18,7 +18,7 @@ public sealed class SaveListForm : Form
         Size = new Size(900, 400);
         MinimumSize = new Size(500, 260);
         StartPosition = FormStartPosition.CenterScreen;
-        foreach (string title in new[] { "端末", "主人公", "いる場所", "先頭のポケモン", "セーブした日時", "HotSync した日時", "届けるセーブ" }) list.Columns.Add(title);
+        foreach (string title in Columns) list.Columns.Add(title);
         list.SelectedIndexChanged += (_, _) => { if (list.SelectedItems.Count > 0) detail.Text = ((SaveOverviewRow)list.SelectedItems[0].Tag!).Message; };
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, AutoSize = true };
         var close = new Button { Text = "閉じる", AutoSize = true };
@@ -35,6 +35,19 @@ public sealed class SaveListForm : Form
         VisibleChanged += (_, _) => { if (Visible) Reload(); };
     }
 
+    public static readonly string[] Columns = { "最後に遊んだ端末", "主人公", "いる場所", "先頭のポケモン", "HotSync した日時", "届け先" };
+
+    public static string[] Cells(SaveOverviewRow row)
+    {
+        static string Value(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
+        return new[]
+        {
+            Value(row.Device), Value(row.Player), Value(row.Location), Value(row.Pokemon),
+            row.SyncedAt?.ToString("yyyy/MM/dd HH:mm", CultureInfo.InvariantCulture) ?? "不明",
+            row.Status switch { DeliveryStatus.Ready => "用意済み", DeliveryStatus.None => "届け物なし", _ => "確認が必要" },
+        };
+    }
+
     public void Reload()
     {
         string? selected = list.SelectedItems.Count == 0 ? null : ((SaveOverviewRow)list.SelectedItems[0].Tag!).Device;
@@ -45,9 +58,7 @@ public sealed class SaveListForm : Form
             var rows = SaveOverview.Build(root);
             foreach (var row in rows)
             {
-                string Value(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
-                string Date(DateTime? value) => value?.ToString("yyyy/MM/dd HH:mm", CultureInfo.InvariantCulture) ?? "不明";
-                var item = new ListViewItem(new[] { Value(row.Device), Value(row.Player), Value(row.Location), Value(row.Pokemon), Date(row.SavedAt), Date(row.SyncedAt), row.Status switch { DeliveryStatus.Ready => "用意済み", DeliveryStatus.None => "届け物なし", _ => "確認が必要" } }) { Tag = row };
+                var item = new ListViewItem(Cells(row)) { Tag = row };
                 if (row.Status == DeliveryStatus.Error) item.ForeColor = Color.DarkRed;
                 list.Items.Add(item);
             }
